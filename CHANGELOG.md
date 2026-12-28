@@ -7,3 +7,6 @@
 - 产物门禁（core 泄漏、环境变量泄漏、UTF-8 BOM）与构建元数据
 - 命令行：build / verify / clean / dev / doctor / graph
 - 支持直接读取 TypeScript 构建配置（Node 22 原生类型剥离，零外部依赖）
+
+### 调整
+- 更名为「珊瑚豆编译器（Coral Bean Compiler）」

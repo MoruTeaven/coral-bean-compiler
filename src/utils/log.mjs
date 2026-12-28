@@ -34,6 +34,6 @@ export const log = {
 
 export function banner(title, subtitle) {
   console.log('');
-  console.log(`${colors.bold(`珊瑚豆编辑器 · ${title}`)}${subtitle ? colors.dim(`  ${subtitle}`) : ''}`);
+  console.log(`${colors.bold(`珊瑚豆编译器 · ${title}`)}${subtitle ? colors.dim(`  ${subtitle}`) : ''}`);
   console.log('');
 }

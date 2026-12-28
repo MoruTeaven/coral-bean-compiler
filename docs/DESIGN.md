@@ -1,9 +1,9 @@
-# 珊瑚豆编辑器 · 设计说明
+# 珊瑚豆编译器 · 设计说明
 
-> 英文名 Coral Bean Editor，CLI 命令 `coral-bean`，npm 包 `@moruteaven/coral-bean-editor`。
+> 英文名 Coral Bean Compiler，CLI 命令 `coral-bean`，npm 包 `@moruteaven/coral-bean-compiler`。
 > 定位：**面向 Web 的多端构建器**——一个 core、多个 client、一条命令构建。
 > 与 Matcha Build 的区别：Matcha Build 面向桌面 / 小程序 / 鸿蒙等多运行时（Taro / Tauri / uTools / ZTools / ArkTS），
-> 珊瑚豆编辑器只做 Web 系（H5 / WebView / 静态站），因此零外部依赖（只用 Node 内置 API），配置更小、更专注。
+> 珊瑚豆编译器只做 Web 系（H5 / WebView / 静态站），因此零外部依赖（只用 Node 内置 API），配置更小、更专注。
 
 ## 一、原则
 
@@ -29,7 +29,7 @@
 ## 三、配置示例（杂鱼游戏）
 
 ```ts
-import { defineBuildConfig } from '@moruteaven/coral-bean-editor';
+import { defineBuildConfig } from '@moruteaven/coral-bean-compiler';
 import react from '@vitejs/plugin-react';
 
 export default defineBuildConfig({

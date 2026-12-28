@@ -14,7 +14,7 @@ import { log } from './utils/log.mjs';
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
 
-const HELP = `珊瑚豆编辑器（Coral Bean Editor） v${pkg.version}
+const HELP = `珊瑚豆编译器（Coral Bean Compiler） v${pkg.version}
 面向 Web 的多端构建器：一个 core、多个 client、一条命令构建。
 
 用法：

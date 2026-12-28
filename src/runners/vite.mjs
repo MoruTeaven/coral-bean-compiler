@@ -9,7 +9,7 @@ export async function loadVite() {
   try {
     viteModule = await import('vite');
   } catch {
-    throw new Error('珊瑚豆编辑器找不到 vite：请在该项目根目录安装 vite（pnpm add -D vite）');
+    throw new Error('珊瑚豆编译器找不到 vite：请在该项目根目录安装 vite（pnpm add -D vite）');
   }
   return viteModule;
 }

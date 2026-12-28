@@ -1,10 +1,10 @@
-# 珊瑚豆编辑器
+# 珊瑚豆编译器
 
-**Coral Bean Editor** —— 面向 Web 的多端构建器：一个 core、多个 client、一条命令构建。
+**Coral Bean Compiler** —— 面向 Web 的多端构建器：一个 core、多个 client、一条命令构建。
 
 ```bash
 # 在目标项目根目录（例如 杂鱼游戏）
-pnpm add -D @moruteaven/coral-bean-editor
+pnpm add -D @moruteaven/coral-bean-compiler
 
 coral-bean build           # 构建全部端，产物在 dist/
 coral-bean build web       # 只构建 web
@@ -22,7 +22,7 @@ coral-bean graph           # 打印 target → 步骤
 项目根目录放 `build.config.ts`（Node 22.18+ 原生剥离类型，零编译）：
 
 ```ts
-import { defineBuildConfig } from '@moruteaven/coral-bean-editor';
+import { defineBuildConfig } from '@moruteaven/coral-bean-compiler';
 
 export default defineBuildConfig({
   app: { name: 'zayu-games', displayName: '杂鱼游戏' },

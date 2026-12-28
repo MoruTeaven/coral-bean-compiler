@@ -69,7 +69,7 @@ async function writeBuildManifest(ctx, results, startedAt) {
   await ensureDir(config.outDirAbs);
   const file = path.join(config.outDirAbs, 'build-manifest.json');
   const manifest = {
-    generator: `coral-bean-editor@${pkg.version}`,
+    generator: `coral-bean-compiler@${pkg.version}`,
     app: config.app.name,
     version: config.version,
     env: ctx.env,
