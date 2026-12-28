@@ -1,0 +1,45 @@
+{
+  "name": "@moruteaven/coral-bean-editor",
+  "version": "0.1.0-dev.1",
+  "description": "珊瑚豆编辑器（Coral Bean Editor）—— 面向 Web 的多端构建器：一个 core、多个 client、一条命令构建",
+  "author": "MoruTeaven <me@MoruTeaven.com>",
+  "license": "MIT",
+  "keywords": [
+    "build-tool",
+    "web",
+    "multi-target",
+    "vite",
+    "monorepo"
+  ],
+  "type": "module",
+  "bin": {
+    "coral-bean": "./bin/coral-bean.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "peerDependencies": {
+    "vite": ">=6"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}
