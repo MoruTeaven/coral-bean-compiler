@@ -134,3 +134,30 @@ test('loadConfig 找不到配置时报 ConfigError', async () => {
   fs.rmSync(path.join(root, 'nope.mjs'));
   await assert.rejects(() => loadConfig(root), (error) => error instanceof ConfigError && /找不到构建配置/.test(error.message));
 });
+
+test('target.build 透传：xhs-es2017 门禁读到 es2017', async () => {
+  const root = tempProject();
+  const config = normalizeConfig({
+    app: { name: 'x' },
+    targets: { xhs: { dir: 'clients/web', build: { target: 'es2017' } } },
+  }, { rootDir: root });
+  assert.deepEqual(config.targets.xhs.build, { target: 'es2017' });
+  const { xhsEs2017Gate } = await import('../src/gates/platform.mjs');
+  const detail = await xhsEs2017Gate.check({ target: config.targets.xhs });
+  assert.match(detail, /es2017/);
+});
+
+test('target.build 非对象时报 ConfigError', () => {
+  const root = tempProject();
+  assert.throws(() => normalizeConfig({
+    app: { name: 'x' },
+    targets: { web: { dir: 'clients/web', build: 'es2017' } },
+  }, { rootDir: root }), /build 必须是对象/);
+});
+
+test('xhs-es2017：未设置 build.target 时明确失败', async () => {
+  const root = tempProject();
+  const config = normalizeConfig({ app: { name: 'x' }, targets: { xhs: { dir: 'clients/web' } } }, { rootDir: root });
+  const { xhsEs2017Gate } = await import('../src/gates/platform.mjs');
+  await assert.rejects(() => xhsEs2017Gate.check({ target: config.targets.xhs }), /ES2017/);
+});

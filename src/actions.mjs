@@ -199,14 +199,14 @@ export async function buildAction(targets, options = {}) {
   banner('完成', `${success.join(' ') || '无'}${skipped.length ? ` · 跳过 ${skipped.join(' ')}` : ''}`);
 
   if (buildFailed) return 1;
-  if (gateFailed) return 3;
+  if (gateFailed || results.some((item) => item.ok === false)) return 3;
   return 0;
 }
 
 export async function verifyAction(targets, options = {}) {
   const rootDir = path.resolve(options.cwd ?? process.cwd());
   const config = await loadConfig(rootDir, { config: options.config });
-  const units = selectUnits(config, targets, options.filter);
+  const units = selectUnits(config, targets, options.filter ?? null);
   const ctx = { rootDir, config, env: options.env ?? 'prod' };
   let failed = false;
 
@@ -234,7 +234,8 @@ export async function verifyAction(targets, options = {}) {
 export async function cleanAction(targets, options = {}) {
   const rootDir = path.resolve(options.cwd ?? process.cwd());
   const config = await loadConfig(rootDir, { config: options.config });
-  const ids = targets?.length ? targets : Object.keys(config.targets);
+  const filtered = Boolean(options.filter);
+  const ids = selectTargets(config, targets, options.filter ?? null);
 
   for (const id of ids) {
     const target = config.targets[id];
@@ -243,7 +244,7 @@ export async function cleanAction(targets, options = {}) {
     log.success(`已清理 ${target.outDir}`);
   }
 
-  if (!targets?.length) {
+  if (!targets?.length && !filtered) {
     await removeDir(config.outDirAbs);
     log.dim(`已清理 ${config.outDir}/`);
   }
@@ -253,7 +254,7 @@ export async function cleanAction(targets, options = {}) {
 export async function devAction(targets, options = {}) {
   const rootDir = path.resolve(options.cwd ?? process.cwd());
   const config = await loadConfig(rootDir, { config: options.config });
-  const units = selectUnits(config, targets, null);
+  const units = selectUnits(config, targets, options.filter ?? null);
   if (units.length === 0) throw new ConfigError('请指定要启动的 target');
 
   const ctx = { rootDir, config, env: 'dev' };

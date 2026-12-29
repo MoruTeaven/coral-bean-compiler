@@ -197,7 +197,7 @@ export const xhsNoInlineScriptGate = {
 export const xhsEs2017Gate = {
   id: 'xhs-es2017',
   async check(unit) {
-    const target = unit.target?.build?.target ?? unit.target?.viteTarget;
+    const target = unit.target?.build?.target;
     if (target !== 'es2017') {
       throw new Error(`小红书需要 ES2017 构建目标（Chrome 61 基线），当前 target=${target ?? '未设置'}`);
     }

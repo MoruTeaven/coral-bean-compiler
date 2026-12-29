@@ -163,6 +163,9 @@ export function normalizeConfig(raw, options = {}) {
     if (target.gates !== undefined && !Array.isArray(target.gates)) {
       throw new ConfigError(`target "${id}" 的 gates 必须是字符串数组`);
     }
+    if (target.build !== undefined && !isPlainObject(target.build)) {
+      throw new ConfigError(`target "${id}" 的 build 必须是对象`);
+    }
 
     const dirAbs = path.resolve(rootDir, target.dir);
 
@@ -245,6 +248,7 @@ export function normalizeConfig(raw, options = {}) {
       env: target.env ?? {},
       define: target.define ?? {},
       assets: target.assets ?? [],
+      build: isPlainObject(target.build) ? target.build : {},
       gates: Array.isArray(target.gates) ? target.gates : undefined,
       port: target.port,
       optional: target.optional === true,

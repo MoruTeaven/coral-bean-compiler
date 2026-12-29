@@ -7,7 +7,9 @@ export default {
   async build(target) {
     await removeDir(target.outDirAbs);
     await ensureDir(target.outDirAbs);
-    await copyDir(target.dirAbs, target.outDirAbs, target.outDirAbs);
+    const sourceDir = target.dirAbs ?? target.target?.dirAbs;
+    if (!sourceDir) throw new Error(`static runner 缺少源目录（${target.id}）`);
+    await copyDir(sourceDir, target.outDirAbs, target.outDirAbs);
     return { outDir: target.outDirAbs, runner: 'static' };
   },
 };

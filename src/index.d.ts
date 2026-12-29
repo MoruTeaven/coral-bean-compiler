@@ -24,6 +24,8 @@ export interface TargetConfig {
   assets?: string[];
   /** 端级门禁覆盖 */
   gates?: string[];
+  /** 构建选项：target 为 Vite build.target（如 'es2017'），平台门禁读取同一字段 */
+  build?: { target?: string };
   /** dev 端口 */
   port?: number;
   /** 可选端：目录 / 依赖未就绪时跳过而不是让整体构建失败 */
@@ -113,13 +115,14 @@ export declare function resolveSurfaces(
   target: { surfaces?: string[] },
 ): { end: EndPlugin; surfaces: EndSurface[]; unitIds: string[] };
 
-export interface NormalizedTarget extends Required<Omit<TargetConfig, 'entry' | 'port' | 'gates'>> {
+export interface NormalizedTarget extends Required<Omit<TargetConfig, 'entry' | 'port' | 'gates' | 'build'>> {
   id: string;
   dirAbs: string;
   outDirAbs: string;
   entry?: string;
   port?: number;
   gates?: string[];
+  build: { target?: string };
   unavailable: string | null;
 }
 

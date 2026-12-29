@@ -1,17 +1,45 @@
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { log } from '../utils/log.mjs';
 
-let viteModule = null;
+const viteModules = new Map();
 
-export async function loadVite() {
-  if (viteModule) return viteModule;
+/**
+ * 从用户项目解析 vite（编译器可能被全局安装、被链接进项目，或位于 monorepo 另一目录，
+ * 从编译器自身位置 import('vite') 解析不到项目装的 vite）。
+ */
+function resolveVite(rootDir) {
+  // 只从项目根解析：编译器自己的安装位置可能自带或相邻一份 vite，不能作为回退
+  const bases = [
+    path.join(rootDir, 'package.json'),
+    path.join(rootDir, 'index.js'),
+  ];
+  let lastError = null;
+  for (const base of bases) {
+    try {
+      const require = createRequire(base);
+      const resolved = require.resolve('vite');
+      return pathToFileURL(resolved).href;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  return { error: lastError };
+}
+
+export async function loadVite(rootDir = process.cwd()) {
+  const resolved = resolveVite(path.resolve(rootDir));
   try {
-    viteModule = await import('vite');
+    if (resolved.error) throw resolved.error;
+    if (viteModules.has(resolved)) return viteModules.get(resolved);
+    const viteModule = await import(resolved);
+    viteModules.set(resolved, viteModule);
+    return viteModule;
   } catch {
     throw new Error('珊瑚豆编译器找不到 vite：请在该项目根目录安装 vite（pnpm add -D vite）');
   }
-  return viteModule;
 }
 
 function escapeRegExp(value) {
@@ -50,7 +78,10 @@ function normalizeDefine(unit, config) {
 }
 
 export function createViteConfig(unit, ctx) {
-  const root = unit.dirAbs;
+  // 构建单元（unit）上没有 dirAbs，源目录在 unit.target.dirAbs；
+  // 直接调用方（如旧测试）可能只传 target，一并兼容。
+  const root = unit.dirAbs ?? unit.target?.dirAbs;
+  if (!root) throw new Error(`createViteConfig：缺少源目录（${unit.id ?? '未知单元'}）`);
   const entry = unit.entry ?? unit.target?.entry;
   const input = entry ? path.resolve(root, entry) : path.resolve(root, 'index.html');
   const outDirAbs = unit.outDirAbs ?? unit.target?.outDirAbs ?? path.resolve(root, 'dist');
@@ -68,7 +99,7 @@ export function createViteConfig(unit, ctx) {
       outDir: outDirAbs,
       emptyOutDir: false,
       sourcemap: ctx.env !== 'prod',
-      target: 'es2022',
+      target: unit.target?.build?.target ?? 'es2022',
       rollupOptions: { input },
     },
     server: {
@@ -97,12 +128,12 @@ function applyEnv(env = {}) {
 export default {
   id: 'vite',
 
-  async preflight() {
-    await loadVite();
+  async preflight(unit, ctx) {
+    await loadVite(ctx?.rootDir ?? unit?.target?.dirAbs);
   },
 
   async build(unit, ctx) {
-    const vite = await loadVite();
+    const vite = await loadVite(ctx?.rootDir ?? unit?.target?.dirAbs);
     log.step(`vite build（base=${unit.base}）`);
     const restore = applyEnv(unit.target?.env);
     try {
@@ -114,7 +145,7 @@ export default {
   },
 
   async dev(unit, ctx) {
-    const vite = await loadVite();
+    const vite = await loadVite(ctx?.rootDir ?? unit?.target?.dirAbs);
     const config = createViteConfig(unit, ctx);
     config.build = undefined;
     const restore = applyEnv(unit.target?.env);
