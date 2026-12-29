@@ -1,0 +1,14 @@
+{
+  "name": "@moruteaven/coral-bean-plugin-bilibili",
+  "version": "0.1.0-dev.1",
+  "description": "哔哩哔哩 Toy 端插件：落地页（纯静态 H5，部署在 /toy/<slug>/ 子目录）",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": ["src", "README.md"],
+  "peerDependencies": {
+    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.1"
+  }
+}

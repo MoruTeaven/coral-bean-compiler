@@ -1,0 +1,14 @@
+{
+  "name": "@moruteaven/coral-bean-plugin-xhs",
+  "version": "0.1.0-dev.1",
+  "description": "小红书小工具端插件：落地页（离线 H5 容器 ZIP，Chrome 61 基线）",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": ["src", "README.md"],
+  "peerDependencies": {
+    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.1"
+  }
+}

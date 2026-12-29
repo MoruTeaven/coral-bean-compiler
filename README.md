@@ -15,6 +15,7 @@ coral-bean graph           # 打印 target → 步骤
 ```
 
 - 设计说明：[docs/DESIGN.md](docs/DESIGN.md)
+- 端插件规范：[docs/PLUGIN-SPEC.md](docs/PLUGIN-SPEC.md)
 - 更新记录：[CHANGELOG.md](CHANGELOG.md)
 
 ## 配置
@@ -33,6 +34,24 @@ export default defineBuildConfig({
   },
 });
 ```
+
+## 端插件
+
+每个端是一个插件包（`@moruteaven/coral-bean-plugin-*`），在 `endPlugins` 里注册。
+端插件声明该端支持哪些产物（如抖音 = 卡面 + 落地页，哔哩哔哩 / 小红书 = 只有落地页）与平台门禁。
+
+```ts
+import douyin from '@moruteaven/coral-bean-plugin-douyin';
+
+export default defineBuildConfig({
+  endPlugins: [douyin],
+  targets: {
+    douyin: { dir: 'clients/douyin', surfaces: ['opencard', 'landing'] },
+  },
+});
+```
+
+新增一个端只需新增一个插件包，不改内核。详见 [端插件规范](docs/PLUGIN-SPEC.md)。
 
 ## 开发
 

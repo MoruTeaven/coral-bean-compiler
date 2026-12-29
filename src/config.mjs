@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getRunner, registerPlugins } from './runner.mjs';
+import { registerEndPlugin, registerEndPluginSpecs } from './plugins.mjs';
+import { describeEnd } from './units.mjs';
 
 export class ConfigError extends Error {
   constructor(message) {
@@ -75,6 +77,17 @@ export function normalizeConfig(raw, options = {}) {
   }
   registerPlugins(raw.plugins ?? []);
 
+  if (raw.endPlugins !== undefined && !Array.isArray(raw.endPlugins)) {
+    throw new ConfigError('endPlugins 必须是数组');
+  }
+  for (const plugin of raw.endPlugins ?? []) {
+    try {
+      registerEndPlugin(plugin, { replace: true });
+    } catch (error) {
+      throw new ConfigError(error.message);
+    }
+  }
+
   if (!isPlainObject(raw.targets) || Object.keys(raw.targets).length === 0) {
     throw new ConfigError('targets 至少需要一个端（target）');
   }
@@ -106,7 +119,15 @@ export function normalizeConfig(raw, options = {}) {
       throw new ConfigError(`target "${id}" 缺少 dir（客户端目录）`);
     }
 
-    const runner = typeof target.runner === 'string' && target.runner ? target.runner : 'vite';
+    // 端插件提供的默认值：target 里显式写的优先
+    const end = describeEnd(id);
+    const endSurfaces = Array.isArray(end?.surfaces) ? end.surfaces : [];
+    const defaultSurface = endSurfaces.find((s) => s.default !== false);
+    const endRunner = typeof end?.runner === 'string' ? end.runner : undefined;
+
+    const runner = typeof target.runner === 'string' && target.runner
+      ? target.runner
+      : (endRunner ?? 'vite');
     try {
       getRunner(runner);
     } catch (error) {
@@ -124,7 +145,8 @@ export function normalizeConfig(raw, options = {}) {
     if (usedOutDirs.has(targetOutDirAbs)) {
       throw new ConfigError(`target "${id}" 与 "${usedOutDirs.get(targetOutDirAbs)}" 产出到同一目录：${targetOutDir}`);
     }
-    usedOutDirs.set(targetOutDirAbs, id);
+    // 多产物端的 target 目录是单元目录的父目录，单产物端的 target 目录就是单元目录；
+    // 统一在单元级登记（见下方 units 循环），这里不重复登记。
 
     if (target.env !== undefined && !isPlainObject(target.env)) {
       throw new ConfigError(`target "${id}" 的 env 必须是对象`);
@@ -143,9 +165,76 @@ export function normalizeConfig(raw, options = {}) {
     }
 
     const dirAbs = path.resolve(rootDir, target.dir);
+
+    // 产物列表：target.surfaces 显式声明；省略时用端插件声明的默认产物
+    let surfaces;
+    if (target.surfaces !== undefined) {
+      if (!Array.isArray(target.surfaces)) {
+        throw new ConfigError(`target "${id}" 的 surfaces 必须是数组`);
+      }
+      surfaces = target.surfaces.map((surfaceId) => {
+        if (typeof surfaceId !== 'string') {
+          throw new ConfigError(`target "${id}" 的 surfaces 里只能写字符串（产物 id）`);
+        }
+        const found = endSurfaces.find((s) => s.id === surfaceId);
+        if (!found) {
+          throw new ConfigError(
+            `target "${id}" 的产物 "${surfaceId}" 不在该端支持的列表里（可用：${endSurfaces.map((s) => s.id).join(' / ') || '无'}）`,
+          );
+        }
+        return found;
+      });
+      if (surfaces.length === 0) {
+        throw new ConfigError(`target "${id}" 的 surfaces 不能为空`);
+      }
+    } else {
+      surfaces = endSurfaces.filter((s) => s.default !== false);
+      if (surfaces.length === 0) {
+        // 没有端插件也没有默认产物：退回通用落地页
+        surfaces = [{ id: 'landing', label: '落地页', default: true }];
+      }
+    }
+
+    // 单元 id：单产物 = 端 id；多产物 = `${端id}/${产物id}`
+    // 单产物端的产物目录就是 dist/<端>，不再套一层 landing/
+    const units = surfaces.map((surface) => ({
+      id: surfaces.length === 1 ? id : `${id}/${surface.id}`,
+      surface,
+      runner: surface.runner ?? runner,
+    }));
+
+    for (const unit of units) {
+      const unitOutDir = units.length === 1
+        ? targetOutDir
+        : path.posix.join(targetOutDir, unit.surface.id);
+      const unitOutDirAbs = path.resolve(rootDir, unitOutDir);
+      const unitRelative = path.relative(outDirAbs, unitOutDirAbs);
+      if (unitRelative.startsWith('..') || path.isAbsolute(unitRelative)) {
+        throw new ConfigError(`target "${id}" 的 outDir（${unitOutDir}）必须位于 ${outDir}/ 之内`);
+      }
+      if (usedOutDirs.has(unitOutDirAbs)) {
+        throw new ConfigError(
+          `target "${id}" 与 "${usedOutDirs.get(unitOutDirAbs)}" 产出到同一目录：${unitOutDir}`,
+        );
+      }
+      usedOutDirs.set(unitOutDirAbs, unit.id);
+      try {
+        getRunner(unit.runner);
+      } catch (error) {
+        throw new ConfigError(`target "${id}"：${error.message}`);
+      }
+      unit.outDir = unitOutDir;
+      unit.outDirAbs = unitOutDirAbs;
+      unit.base = unit.surface.base ?? (typeof target.base === 'string' ? target.base : './');
+      unit.entry = unit.surface.entry ?? target.entry;
+      unit.unavailable = fs.existsSync(dirAbs) ? null : `目录不存在：${target.dir}`;
+    }
+
     targets[id] = {
       id,
       runner,
+      surfaces: surfaces.map((s) => s.id),
+      units,
       dir: target.dir,
       dirAbs,
       outDir: targetOutDir,
@@ -160,6 +249,8 @@ export function normalizeConfig(raw, options = {}) {
       port: target.port,
       optional: target.optional === true,
       unavailable: fs.existsSync(dirAbs) ? null : `目录不存在：${target.dir}`,
+      end,
+      endPlugin: end,
     };
   }
 
@@ -178,6 +269,7 @@ export function normalizeConfig(raw, options = {}) {
     },
     version: readVersion(rootDir, versionFrom),
     plugins: raw.plugins ?? [],
+    endPlugins: raw.endPlugins ?? [],
     core,
     outDir,
     outDirAbs,
@@ -211,5 +303,15 @@ export async function loadConfig(rootDir, options = {}) {
   }
 
   const raw = loaded?.default ?? loaded;
+
+  // 先注册端插件包（endPlugins 可以是包名），再规范化配置
+  if (Array.isArray(raw?.endPlugins)) {
+    try {
+      await registerEndPluginSpecs(raw.endPlugins);
+    } catch (error) {
+      throw new ConfigError(`加载端插件失败：${error.message}`);
+    }
+  }
+
   return normalizeConfig(raw, { rootDir: root, configPath });
 }

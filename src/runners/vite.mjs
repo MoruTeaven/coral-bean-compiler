@@ -37,40 +37,43 @@ export function buildAlias(config) {
 }
 
 /** 配置里的 define 写原始值，这里统一 JSON.stringify */
-function normalizeDefine(target, config) {
+function normalizeDefine(unit, config) {
   const merged = {
     __APP_VERSION__: config.version,
-    __PLATFORM__: target.id,
-    ...(target.define ?? {}),
+    __PLATFORM__: unit.endId ?? unit.id,
+    ...(unit.target?.define ?? {}),
+    ...(unit.define ?? {}),
   };
   const output = {};
   for (const [key, value] of Object.entries(merged)) output[key] = JSON.stringify(value);
   return output;
 }
 
-export function createViteConfig(target, ctx) {
-  const root = target.dirAbs;
-  const input = target.entry ? path.resolve(root, target.entry) : path.resolve(root, 'index.html');
+export function createViteConfig(unit, ctx) {
+  const root = unit.dirAbs;
+  const entry = unit.entry ?? unit.target?.entry;
+  const input = entry ? path.resolve(root, entry) : path.resolve(root, 'index.html');
+  const outDirAbs = unit.outDirAbs ?? unit.target?.outDirAbs ?? path.resolve(root, 'dist');
 
   return {
     root,
-    base: target.base ?? './',
+    base: unit.base ?? unit.target?.base ?? './',
     configFile: false,
     publicDir: path.join(root, 'public'),
-    plugins: target.plugins ?? [],
+    plugins: unit.target?.plugins ?? [],
     resolve: ctx.config.core ? { alias: buildAlias(ctx.config) } : undefined,
-    define: normalizeDefine(target, ctx.config),
+    define: normalizeDefine(unit, ctx.config),
     envPrefix: ['VITE_'],
     build: {
-      outDir: target.outDirAbs,
+      outDir: outDirAbs,
       emptyOutDir: false,
       sourcemap: ctx.env !== 'prod',
       target: 'es2022',
       rollupOptions: { input },
     },
     server: {
-      port: target.port ?? 5177,
-      strictPort: Boolean(target.port),
+      port: unit.target?.port ?? 5177,
+      strictPort: Boolean(unit.target?.port),
     },
     logLevel: 'info',
   };
@@ -98,28 +101,28 @@ export default {
     await loadVite();
   },
 
-  async build(target, ctx) {
+  async build(unit, ctx) {
     const vite = await loadVite();
-    log.step(`vite build（base=${target.base}）`);
-    const restore = applyEnv(target.env);
+    log.step(`vite build（base=${unit.base}）`);
+    const restore = applyEnv(unit.target?.env);
     try {
-      await vite.build(createViteConfig(target, ctx));
+      await vite.build(createViteConfig(unit, ctx));
     } finally {
       restore();
     }
-    return { outDir: target.outDirAbs, runner: 'vite' };
+    return { outDir: unit.outDirAbs ?? unit.target?.outDirAbs, runner: 'vite' };
   },
 
-  async dev(target, ctx) {
+  async dev(unit, ctx) {
     const vite = await loadVite();
-    const config = createViteConfig(target, ctx);
+    const config = createViteConfig(unit, ctx);
     config.build = undefined;
-    const restore = applyEnv(target.env);
+    const restore = applyEnv(unit.target?.env);
     try {
       const server = await vite.createServer(config);
       await server.listen();
       server.printUrls();
-      log.info(`dev 已启动：${target.id}（Ctrl+C 退出）`);
+      log.info(`dev 已启动：${unit.id}（Ctrl+C 退出）`);
     } finally {
       restore();
     }

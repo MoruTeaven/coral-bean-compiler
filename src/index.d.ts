@@ -5,6 +5,11 @@ export interface TargetConfig {
   dir: string;
   /** 产物目录，默认 dist/<target id>，必须位于 outDir 之内 */
   outDir?: string;
+  /**
+   * 产物列表：本端要编哪些产物（如 ['opencard', 'landing']）。
+   * 省略时用端插件声明的默认产物；单产物端的产物目录是 dist/<端>，多产物端是 dist/<端>/<产物>。
+   */
+  surfaces?: string[];
   /** 资源基础路径，默认 './'（卡片 / 内嵌页友好） */
   base?: string;
   /** 入口文件（相对 dir），默认 index.html */
@@ -40,6 +45,8 @@ export interface BuildConfig {
     alias?: string;
   };
   targets: Record<string, TargetConfig>;
+  /** 端插件（每个端一个插件包；写包名或插件对象） */
+  endPlugins?: Array<string | EndPlugin>;
   gates?: {
     enabled?: string[];
     options?: Record<string, unknown>;
@@ -47,6 +54,64 @@ export interface BuildConfig {
   /** runner 插件（需提供 id 与 build()） */
   plugins?: RunnerPlugin[];
 }
+
+export interface EndSurface {
+  /** 产物 id：如 landing（落地页）、opencard（卡面） */
+  id: string;
+  /** 产物显示名 */
+  label: string;
+  /** 该产物使用的 runner（省略用端级 runner） */
+  runner?: string;
+  /** 是否默认产物（省略 = 是）；false 表示需显式声明才会编 */
+  default?: boolean;
+  /** 产物级 base / entry 覆盖 */
+  base?: string;
+  entry?: string;
+}
+
+export interface EndPlugin {
+  /** 端 id（小写连字符） */
+  id: string;
+  label?: string;
+  /** 端级默认 runner */
+  runner?: string;
+  /** 该端支持的产物列表 */
+  surfaces?: EndSurface[];
+  /** 该端启用的门禁 id（省略用全局默认） */
+  gates?: string[];
+  /** 按产物决定门禁（如卡面启用 Lynx 限制，落地页不启用） */
+  gatesFor?(surface: EndSurface): string[] | undefined;
+  /** 端级默认 env */
+  env?: Record<string, string>;
+}
+
+export interface BuildUnit {
+  /** 单元 id：单产物端 = 端 id；多产物端 = `${端id}/${产物id}` */
+  id: string;
+  endId: string;
+  target: NormalizedTarget;
+  surface: EndSurface;
+  runner: string;
+  outDir: string;
+  outDirAbs: string;
+  base: string;
+  entry?: string;
+  unavailable: string | null;
+}
+
+export declare function defineEndPlugin<T extends EndPlugin>(plugin: T): T;
+export declare function registerEndPlugin(plugin: EndPlugin, options?: { replace?: boolean }): EndPlugin;
+export declare function registerEndPluginSpecs(specs?: Array<string | EndPlugin>): Promise<void>;
+export declare function getEndPlugin(id: string): EndPlugin | null;
+export declare function hasEndPlugin(id: string): boolean;
+export declare function listEndPluginIds(): string[];
+export declare function listEndPlugins(): EndPlugin[];
+export declare function resetEndPlugins(): void;
+export declare function describeEnd(id: string): EndPlugin | null;
+export declare function resolveSurfaces(
+  endId: string,
+  target: { surfaces?: string[] },
+): { end: EndPlugin; surfaces: EndSurface[]; unitIds: string[] };
 
 export interface NormalizedTarget extends Required<Omit<TargetConfig, 'entry' | 'port' | 'gates'>> {
   id: string;

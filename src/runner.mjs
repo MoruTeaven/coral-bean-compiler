@@ -1,8 +1,9 @@
 import viteRunner from './runners/vite.mjs';
 import staticRunner from './runners/static.mjs';
+import interestCardCliRunner from './runners/interest-card-cli.mjs';
 
 /**
- * runner 注册表：内核只内置 vite（官方支持）与 static。
+ * runner 注册表：内核内置 vite / static（官方支持）与 interest-card-cli（官方兴趣卡工具链）。
  * 其它端由插件包在 build.config 的 plugins 里注册。
  */
 const BUILTIN = ['vite', 'static'];
@@ -10,6 +11,7 @@ const BUILTIN = ['vite', 'static'];
 const REGISTRY = new Map([
   ['vite', viteRunner],
   ['static', staticRunner],
+  ['interest-card-cli', interestCardCliRunner],
 ]);
 
 /**

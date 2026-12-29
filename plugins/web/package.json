@@ -1,0 +1,14 @@
+{
+  "name": "@moruteaven/coral-bean-plugin-web",
+  "version": "0.1.0-dev.1",
+  "description": "Web 端插件：落地页（普通浏览器 H5）",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": ["src", "README.md"],
+  "peerDependencies": {
+    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.1"
+  }
+}

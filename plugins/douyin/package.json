@@ -1,0 +1,14 @@
+{
+  "name": "@moruteaven/coral-bean-plugin-douyin",
+  "version": "0.1.0-dev.1",
+  "description": "抖音兴趣卡端插件：卡面（Taro/Lynx）+ 落地页（Taro 页面）两个产物",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": ["src", "README.md"],
+  "peerDependencies": {
+    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.1"
+  }
+}
