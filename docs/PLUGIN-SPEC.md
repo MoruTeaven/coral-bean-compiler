@@ -25,11 +25,19 @@ export default {
   ],
   gatesFor(surface) {              // 按产物决定门禁
     return surface.id === 'opencard'
-      ? ['opencard-no-scroll', 'opencard-components']
+      ? ['opencard-no-scroll', 'opencard-components', 'opencard-safe-zone']
       : ['no-core-leak', 'env-leak', 'bom'];
   },
 };
 ```
+
+**右下安全区约定**（卡面专用）：
+
+- 卡面最右侧、中部以下（右下象限）会被宿主头像、点赞等覆盖，**不得放任何元素**；该区域留空即可。
+- 静态检查（`opencard-safe-zone`）扫卡面源码（默认 `${target.dir}/opencard/src`，可用 `surface.root` 覆盖）：
+  - 带 `data-safe-zone="right-bottom"` 的元素直接判违规；
+  - CSS 规则块或 JSX 内联 style 里 `position: absolute|fixed` 且落在右下带的判违规（横向锚在右侧或起点 ≥ 50%，纵向 `top` ≥ 50% 或锚在底部）。
+- 该门禁只在抖音卡面上启用，落地页不启用。
 
 字段说明：
 
@@ -92,6 +100,7 @@ export default defineBuildConfig({
 | `xhs-es2017` | 构建目标必须是 ES2017（Chrome 61） |
 | `opencard-no-scroll` | 卡面不得有纵向滚动 / move 手势 |
 | `opencard-components` | 卡面不得用 SVG |
+| `opencard-safe-zone` | 卡面最右侧、中部以下不得有元素（被宿主头像 / 点赞遮挡）；落地页不受限 |
 
 ## 六、新增一个端
 

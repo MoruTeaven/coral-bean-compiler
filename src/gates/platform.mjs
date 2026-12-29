@@ -11,6 +11,7 @@
  * - 抖音兴趣卡：卡面是固定 widget，不得出现纵向滚动容器与 move 手势；落地页不受此限。
  */
 import fs from 'node:fs/promises';
+import { existsSync as fsSync } from 'node:fs';
 import path from 'node:path';
 import { isTextFile, walkFiles } from '../utils/fs.mjs';
 
@@ -245,6 +246,116 @@ export const opencardComponentsGate = {
   },
 };
 
+/**
+ * 卡面右下安全区：兴趣卡最右侧、中部以下的区域会被宿主头像 / 点赞等遮住，**不得放任何元素**。
+ * 落地页（landing）不受此约束，不启用这个门禁。
+ *
+ * 静态约定（卡面源码，默认 `${target.dir}/opencard/src`，可用 surface.root 覆盖）：
+ * 1. 元素禁止在右下带：带 `data-safe-zone="right-bottom"` 的元素直接判定违规；
+ * 2. 绝对定位（CSS 规则块或 JSX 内联 style）落在右下带的判定违规：
+ *    - 横向：`right` 有值（%）或 `left` >= 50%，或 `left` 用 px 时按 375 基准换算 >= 50%；
+ *    - 纵向：`top` >= 50% 或 `bottom` 有值（即贴底）；
+ *    - 两者同时满足 → 该元素落在右下覆盖区。
+ * 3. 该区域可以留空（没有元素即通过）；如需占位，用 `data-safe-zone="reserve"` 显式声明为占位。
+ */
+const RIGHT_BAND_RATIO = 0.5;
+const LOWER_HALF_RATIO = 0.5;
+const SAFE_ZONE_ATTR = 'data-safe-zone';
+const SAFE_ZONE_VALUE = 'right-bottom';
+const MOBILE_BASE = { width: 375, height: 667 };
+
+/** 把一个尺寸字符串（px / % / vw / vh）换算为 0..1 的比例；无法解析返回 null */
+function toRatio(raw, axis) {
+  if (raw == null) return null;
+  const m = String(raw).trim().match(/^(-?[\d.]+)\s*(px|%|vw|vh)?$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = m[2] ?? 'px';
+  if (unit === '%') return n / 100;
+  if (unit === 'vw') return n / 100;
+  if (unit === 'vh') return n / 100;
+  return n / (axis === 'x' ? MOBILE_BASE.width : MOBILE_BASE.height);
+}
+
+function pick(block, prop) {
+  const m = block.match(new RegExp(`\\b${prop}\\s*[:=]\\s*['"]?(-?[\\d.]+)\\s*(px|%|vw|vh)?`, 'i'));
+  if (!m) return null;
+  return { value: Number(m[1]), unit: m[2] ?? 'px', ratio: toRatio(`${m[1]}${m[2] ?? ''}`, prop === 'left' || prop === 'right' ? 'x' : 'y') };
+}
+
+function placementInSafeZone(body) {
+  const position = body.match(/position\s*[:=]\s*['"]?(absolute|fixed)/i);
+  if (!position) return null;
+
+  const top = pick(body, 'top');
+  const bottom = pick(body, 'bottom');
+  const right = pick(body, 'right');
+  const left = pick(body, 'left');
+
+  // 横向：right 有值 → 锚在右侧；left 的起点 >= 50% → 进入右半带
+  const anchoredRight = right !== null;
+  const startsRightHalf = left !== null && left.ratio !== null && left.ratio >= RIGHT_BAND_RATIO;
+  if (!anchoredRight && !startsRightHalf) return null;
+
+  // 纵向：top >= 50% 或 bottom 有值（贴底）
+  const startsLowerHalf = top !== null && top.ratio !== null && Math.abs(top.ratio) >= LOWER_HALF_RATIO;
+  const anchoredBottom = bottom !== null;
+  if (!startsLowerHalf && !anchoredBottom) return null;
+
+  return {
+    horizontal: anchoredRight ? `right=${right.value}${right.unit}` : `left=${left.value}${left.unit}`,
+    vertical: anchoredBottom ? `bottom=${bottom.value}${bottom.unit}` : `top=${top.value}${top.unit}`,
+  };
+}
+
+export const opencardSafeZoneGate = {
+  id: 'opencard-safe-zone',
+  async check(unit) {
+    const rootDir = unit.target?.dirAbs ?? unit.outDirAbs;
+    const sourceRoot = unit.surface?.root
+      ? path.resolve(rootDir, unit.surface.root)
+      : path.join(rootDir, 'opencard', 'src');
+
+    if (!fsSync(sourceRoot)) {
+      throw new Error(`卡面源码目录不存在：${relativeTo(rootDir, sourceRoot)}（安全区检查需要卡面源码，或配置 surface.root）`);
+    }
+
+    const files = await walkFiles(sourceRoot, (f) => /\.(tsx?|jsx?|css|scss|less)$/i.test(f));
+    const hits = [];
+
+    for (const file of files) {
+      const text = await readText(file);
+      const rel = relativeTo(rootDir, file);
+
+      // 1) 显式标记
+      for (const m of text.matchAll(new RegExp(`${SAFE_ZONE_ATTR}\\s*=\\s*["']([^"']+)["']`, 'gi'))) {
+        if (m[1].split(/\s+/).includes(SAFE_ZONE_VALUE)) {
+          hits.push(`${rel} 含 ${SAFE_ZONE_ATTR}="${SAFE_ZONE_VALUE}" 元素（右下覆盖区不得放元素）`);
+        }
+      }
+
+      // 2) 坐标型：CSS 规则块 + JSX 内联 style
+      const candidates = [];
+      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        candidates.push({ label: m[1].trim(), body: m[2] });
+      }
+      for (const m of text.matchAll(/style\s*=\s*\{\{([^}]*)\}\}/g)) {
+        candidates.push({ label: 'inline-style', body: m[1] });
+      }
+      for (const candidate of candidates) {
+        const placement = placementInSafeZone(candidate.body);
+        if (placement) {
+          hits.push(`${rel} 的 ${candidate.label} 绝对定位落在右下覆盖区（${placement.horizontal}，${placement.vertical}）`);
+        }
+      }
+    }
+
+    if (hits.length > 0) throw new Error(hits.slice(0, 6).join('；'));
+    return '卡面右下安全区（最右侧中部以下）无元素';
+  },
+};
+
 export const PLATFORM_GATES = [
   toyEntryHtmlGate,
   toyFileCountGate,
@@ -256,4 +367,5 @@ export const PLATFORM_GATES = [
   xhsEs2017Gate,
   opencardNoScrollGate,
   opencardComponentsGate,
+  opencardSafeZoneGate,
 ];

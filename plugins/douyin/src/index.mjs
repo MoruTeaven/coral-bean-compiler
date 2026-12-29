@@ -17,10 +17,11 @@ export default {
     { id: 'opencard', label: '卡面（Lynx widget）', default: true },
     { id: 'landing', label: '落地页（Taro 页面）', default: false },
   ],
-  // 卡面：Lynx 固定 widget 的限制；落地页不受这些限制
+  // 卡面：Lynx 固定 widget 的限制 + 右下安全区（最右侧中部以下被宿主头像 / 点赞遮挡）；
+  // 落地页不受这些限制
   gatesFor(surface) {
     if (surface.id === 'opencard') {
-      return ['opencard-no-scroll', 'opencard-components'];
+      return ['opencard-no-scroll', 'opencard-components', 'opencard-safe-zone'];
     }
     return ['no-core-leak', 'env-leak', 'bom'];
   },
