@@ -9,6 +9,6 @@
   },
   "files": ["src", "README.md"],
   "peerDependencies": {
-    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.1"
+    "@moruteaven/coral-bean-compiler": ">=0.1.0-dev.2"
   }
 }

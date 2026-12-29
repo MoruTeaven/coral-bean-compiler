@@ -1,6 +1,6 @@
 {
   "name": "@moruteaven/coral-bean-compiler",
-  "version": "0.1.0-dev.1",
+  "version": "0.1.0-dev.2",
   "description": "珊瑚豆编译器（Coral Bean Compiler）—— 面向 Web 的多端构建器：一个 core、多个 client、一条命令构建",
   "author": "MoruTeaven <me@MoruTeaven.com>",
   "license": "MIT",
