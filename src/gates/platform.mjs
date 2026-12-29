@@ -278,14 +278,27 @@ function toRatio(raw, axis) {
   return n / (axis === 'x' ? MOBILE_BASE.width : MOBILE_BASE.height);
 }
 
+// 属性名边界：必须前面不是 - 或单词字符，避免 border-right / padding-bottom / margin-left 误判
+function propPattern(prop) {
+  return new RegExp(`(?:^|[^-\\w])${prop}\\s*[:=]\\s*['"]?(-?[\\d.]+)\\s*(px|%|vw|vh)?`, 'i');
+}
+
+function hasProp(block, prop) {
+  return new RegExp(`(?:^|[^-\\w])${prop}\\s*[:=]`, 'i').test(block);
+}
+
 function pick(block, prop) {
-  const m = block.match(new RegExp(`\\b${prop}\\s*[:=]\\s*['"]?(-?[\\d.]+)\\s*(px|%|vw|vh)?`, 'i'));
+  const m = block.match(propPattern(prop));
   if (!m) return null;
-  return { value: Number(m[1]), unit: m[2] ?? 'px', ratio: toRatio(`${m[1]}${m[2] ?? ''}`, prop === 'left' || prop === 'right' ? 'x' : 'y') };
+  return {
+    value: Number(m[1]),
+    unit: m[2] ?? 'px',
+    ratio: toRatio(`${m[1]}${m[2] ?? ''}`, prop === 'left' || prop === 'right' ? 'x' : 'y'),
+  };
 }
 
 function placementInSafeZone(body) {
-  const position = body.match(/position\s*[:=]\s*['"]?(absolute|fixed)/i);
+  const position = body.match(/(?:^|[^-\w])position\s*[:=]\s*['"]?(absolute|fixed)/i);
   if (!position) return null;
 
   const top = pick(body, 'top');
@@ -293,20 +306,40 @@ function placementInSafeZone(body) {
   const right = pick(body, 'right');
   const left = pick(body, 'left');
 
-  // 横向：right 有值 → 锚在右侧；left 的起点 >= 50% → 进入右半带
-  const anchoredRight = right !== null;
+  // 横向：right 有值（含 calc/var 等无法静态求值的形式）→ 锚在右侧；
+  // 或 left 可求值且起点 >= 50% → 进入右半带
+  const anchoredRight = hasProp(body, 'right');
   const startsRightHalf = left !== null && left.ratio !== null && left.ratio >= RIGHT_BAND_RATIO;
   if (!anchoredRight && !startsRightHalf) return null;
 
-  // 纵向：top >= 50% 或 bottom 有值（贴底）
+  // 纵向：top >= 50%，或 bottom 有值（含贴底 / 无法求值）
   const startsLowerHalf = top !== null && top.ratio !== null && Math.abs(top.ratio) >= LOWER_HALF_RATIO;
-  const anchoredBottom = bottom !== null;
+  const anchoredBottom = hasProp(body, 'bottom');
   if (!startsLowerHalf && !anchoredBottom) return null;
 
-  return {
-    horizontal: anchoredRight ? `right=${right.value}${right.unit}` : `left=${left.value}${left.unit}`,
-    vertical: anchoredBottom ? `bottom=${bottom.value}${bottom.unit}` : `top=${top.value}${top.unit}`,
-  };
+  const horizontal = anchoredRight
+    ? `right=${right ? `${right.value}${right.unit}` : '（不可静态求值）'}`
+    : `left=${left.value}${left.unit}`;
+  const vertical = anchoredBottom
+    ? `bottom=${bottom ? `${bottom.value}${bottom.unit}` : '（不可静态求值）'}`
+    : `top=${top.value}${top.unit}`;
+
+  return { horizontal, vertical };
+}
+
+/** 在一个文本里收集可判定「定位」的块：CSS 规则块 + JSX 内联 style + CSS-in-JS 对象字面量 */
+function collectPlacementBlocks(text) {
+  const blocks = [];
+  for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    blocks.push({ label: m[1].trim().slice(0, 60), body: m[2] });
+  }
+  for (const m of text.matchAll(/style\s*=\s*\{\{([^}]*)\}\}/g)) {
+    blocks.push({ label: 'inline-style', body: m[1] });
+  }
+  for (const m of text.matchAll(/\{\s*position\s*:\s*['"]?(?:absolute|fixed)[^{}]*\}/gi)) {
+    blocks.push({ label: 'object-style', body: m[0] });
+  }
+  return blocks;
 }
 
 export const opencardSafeZoneGate = {
@@ -316,37 +349,47 @@ export const opencardSafeZoneGate = {
     const sourceRoot = unit.surface?.root
       ? path.resolve(rootDir, unit.surface.root)
       : path.join(rootDir, 'opencard', 'src');
+    const outRoot = unit.outDirAbs;
 
-    if (!fsSync(sourceRoot)) {
+    const roots = [];
+    if (fsSync(sourceRoot)) roots.push(sourceRoot);
+    if (outRoot && fsSync(outRoot)) roots.push(outRoot);
+    if (roots.length === 0) {
       throw new Error(`卡面源码目录不存在：${relativeTo(rootDir, sourceRoot)}（安全区检查需要卡面源码，或配置 surface.root）`);
     }
 
-    const files = await walkFiles(sourceRoot, (f) => /\.(tsx?|jsx?|css|scss|less)$/i.test(f));
     const hits = [];
+    const seen = new Set();
 
-    for (const file of files) {
-      const text = await readText(file);
-      const rel = relativeTo(rootDir, file);
+    for (const root of roots) {
+      const files = await walkFiles(root, (f) => /\.(tsx?|jsx?|css|scss|less|html?)$/i.test(f));
+      for (const file of files) {
+        const text = await readText(file);
+        const rel = relativeTo(rootDir, file);
 
-      // 1) 显式标记
-      for (const m of text.matchAll(new RegExp(`${SAFE_ZONE_ATTR}\\s*=\\s*["']([^"']+)["']`, 'gi'))) {
-        if (m[1].split(/\s+/).includes(SAFE_ZONE_VALUE)) {
-          hits.push(`${rel} 含 ${SAFE_ZONE_ATTR}="${SAFE_ZONE_VALUE}" 元素（右下覆盖区不得放元素）`);
+        // 1) 显式标记（双引号 / 单引号 / JSX 模板字符串写法）
+        for (const m of text.matchAll(new RegExp(`${SAFE_ZONE_ATTR}\\s*=\\s*['"\`]([^'"\`]+)['"\`]`, 'gi'))) {
+          if (m[1].split(/\s+/).includes(SAFE_ZONE_VALUE)) {
+            const hit = `${rel} 含 ${SAFE_ZONE_ATTR}="${SAFE_ZONE_VALUE}" 元素（右下覆盖区不得放元素）`;
+            if (!seen.has(hit)) { seen.add(hit); hits.push(hit); }
+          }
         }
-      }
 
-      // 2) 坐标型：CSS 规则块 + JSX 内联 style
-      const candidates = [];
-      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        candidates.push({ label: m[1].trim(), body: m[2] });
-      }
-      for (const m of text.matchAll(/style\s*=\s*\{\{([^}]*)\}\}/g)) {
-        candidates.push({ label: 'inline-style', body: m[1] });
-      }
-      for (const candidate of candidates) {
-        const placement = placementInSafeZone(candidate.body);
-        if (placement) {
-          hits.push(`${rel} 的 ${candidate.label} 绝对定位落在右下覆盖区（${placement.horizontal}，${placement.vertical}）`);
+        // 2) class 命名约定：safe-zone-right-bottom / right-bottom-safe-zone
+        for (const m of text.matchAll(/className\s*=\s*["'`]([^"'`]+)["'`]/g)) {
+          if (/(?:safe[-_]?zone[^"'`]*right[-_]?bottom|right[-_]?bottom[^"'`]*safe[-_]?zone)/i.test(m[1])) {
+            const hit = `${rel} 的 className 命中右下安全区命名约定（${m[1].trim().slice(0, 60)}）`;
+            if (!seen.has(hit)) { seen.add(hit); hits.push(hit); }
+          }
+        }
+
+        // 3) 绝对定位 / 固定定位落在右下带
+        for (const block of collectPlacementBlocks(text)) {
+          const placement = placementInSafeZone(block.body);
+          if (placement) {
+            const hit = `${rel} 的 ${block.label} 绝对定位落在右下覆盖区（${placement.horizontal}，${placement.vertical}）`;
+            if (!seen.has(hit)) { seen.add(hit); hits.push(hit); }
+          }
         }
       }
     }

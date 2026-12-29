@@ -34,9 +34,11 @@ export default {
 **右下安全区约定**（卡面专用）：
 
 - 卡面最右侧、中部以下（右下象限）会被宿主头像、点赞等覆盖，**不得放任何元素**；该区域留空即可。
-- 静态检查（`opencard-safe-zone`）扫卡面源码（默认 `${target.dir}/opencard/src`，可用 `surface.root` 覆盖）：
+- 静态检查（`opencard-safe-zone`）扫**卡面源码**（默认 `${target.dir}/opencard/src`，可用 `surface.root` 覆盖）**与产物目录**：
   - 带 `data-safe-zone="right-bottom"` 的元素直接判违规；
-  - CSS 规则块或 JSX 内联 style 里 `position: absolute|fixed` 且落在右下带的判违规（横向锚在右侧或起点 ≥ 50%，纵向 `top` ≥ 50% 或锚在底部）。
+  - `className` 命中 `safe-zone-right-bottom` / `right-bottom-safe-zone` 命名约定的判违规；
+  - `position: absolute|fixed` 且落在右下带的判违规（横向锚在右侧或起点 ≥ 50%，纵向 `top` ≥ 50% 或锚在底部）；`right` / `bottom` 写成 `calc(...)` / `var(...)` 无法静态求值时也按其存在判定（保守命中）。
+  - `border-right` / `padding-bottom` / `margin-left` 等非定位属性不误报。
 - 该门禁只在抖音卡面上启用，落地页不启用。
 
 字段说明：

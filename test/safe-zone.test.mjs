@@ -107,3 +107,35 @@ test('抖音端：卡面启用安全区门禁，落地页不启用', () => {
   assert.ok(opencardGates.includes('opencard-safe-zone'));
   assert.ok(!landingGates.includes('opencard-safe-zone'));
 });
+
+test('class 命名约定（safe-zone-right-bottom）：判违规', async () => {
+  const { check } = await run(
+    'export default function Index() { return <View className="safe-zone-right-bottom"><Text>赞</Text></View>; }',
+  );
+  await assert.rejects(check, /命名约定/);
+});
+
+test('非定位属性 border-right / padding-bottom 不误报', async () => {
+  const { check } = await run(
+    'export default function Index() { return <View className="box">x</View>; }',
+    { 'index.css': '.box { border-right: 1px solid #000; padding-bottom: 12px; margin-left: 8px; }' },
+  );
+  assert.match(await check, /无元素/);
+});
+
+test('绝对定位 right: calc(...) 贴底：判违规', async () => {
+  const { check } = await run(
+    'export default function Index() { return <View className="badge">x</View>; }',
+    { 'index.css': '.badge { position: absolute; right: calc(10px); bottom: 8px; }' },
+  );
+  await assert.rejects(check, /右下覆盖区/);
+});
+
+test('产物目录里的产物同样被扫（源码之外）', async () => {
+  const { unit } = await run(
+    'export default function Index() { return <View className="ok" />; }',
+  );
+  fs.mkdirSync(unit.outDirAbs, { recursive: true });
+  fs.writeFileSync(path.join(unit.outDirAbs, 'index.css'), '.badge { position: absolute; right: 8px; bottom: 8px; }');
+  await assert.rejects(opencardSafeZoneGate.check(unit), /右下覆盖区/);
+});
